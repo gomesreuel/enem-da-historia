@@ -233,8 +233,8 @@
             📊 Desempenho
           </button>
 
-          <button onclick="openModal('modal-teacher')" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
-            👩‍🏫 Banco & Prof.
+          <button onclick="openTeacherArea()" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+            🔒 Banco & Prof.
           </button>
         </div>
       </div>
@@ -438,6 +438,7 @@
     </section>
     <!-- Rodapé: privacidade e saída do aparelho (LGPD) -->
     <footer id="app-footer" class="mt-10 pt-5 border-t border-slate-200 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-slate-500">
+      <p id="send-status" class="w-full text-center text-[13px] text-slate-600"></p>
       <button onclick="openModal('modal-privacy')" class="font-semibold hover:text-slate-800 underline underline-offset-2 cursor-pointer">🔒 Como usamos seus dados</button>
       <button onclick="confirmLogout()" class="font-semibold hover:text-slate-800 underline underline-offset-2 cursor-pointer">👋 Não é você? Sair deste aparelho</button>
       <span>ENEM da História • Prof. Reuel Gomes • Questões baseadas em <i>Do Seu Jeito – História</i> (PNLD 2026)</span>
@@ -477,6 +478,20 @@
   </div>
 
   <!-- MODAL: MODO PROFESSOR / BANCO DE 300 QUESTÕES -->
+  <!-- Senha do professor (acesso restrito ao Banco & Prof.) -->
+  <div id="modal-teacher-lock" class="fixed inset-0 z-[60] hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <form onsubmit="event.preventDefault(); checkTeacherPassword()" class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl animate-pop">
+      <h3 class="text-lg font-extrabold text-slate-900">🔒 Acesso restrito</h3>
+      <p class="text-sm text-slate-600 mt-1">Área do professor. Digite a senha para abrir o banco de questões e os gabaritos.</p>
+      <input type="password" id="teacher-password" autocomplete="current-password" placeholder="Senha do professor" class="mt-4 w-full text-base bg-white border border-slate-300 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+      <p id="teacher-password-error" class="hidden text-sm font-semibold text-rose-600 mt-2">Senha incorreta.</p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button type="button" onclick="closeModal('modal-teacher-lock')" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold cursor-pointer">Cancelar</button>
+        <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold cursor-pointer">Entrar</button>
+      </div>
+    </form>
+  </div>
+
   <div id="modal-teacher" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden animate-pop">
       <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
@@ -505,6 +520,9 @@
           </label>
           <button onclick="closeModal('modal-teacher'); openIdentityModal()" class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold cursor-pointer">
             ✏️ Alterar identificação
+          </button>
+          <button onclick="lockTeacherArea()" class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold cursor-pointer">
+            🔒 Bloquear
           </button>
           <button onclick="confirmResetProgress()" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">
             🗑 Resetar Dados
@@ -5756,6 +5774,7 @@
       document.getElementById("modal-student-id").classList.add("hidden");
       SoundFX.click();
       renderMap();
+      checkUnitCompletion();
     }
 
     function saveState() {
@@ -5807,18 +5826,13 @@
 
     function isChapterUnlocked(unitNum, chapIdx) {
       if (state.freeMode) return true;
-      if (unitNum === 1 && chapIdx === 0) return true;
+      // Cada série (1º, 2º, 3º ano) é um percurso independente: o 1º capítulo de toda série já começa aberto.
+      if (chapIdx === 0) return true;
       const unitObj = CURRICULUM.find(u => u.unit === unitNum);
-      if (chapIdx > 0) {
-        const prevChap = unitObj.chapters[chapIdx - 1];
-        return getChapProgress(prevChap.id).done >= 10; // Desbloqueia ao concluir metade (10Q) do anterior
-      } else {
-        // Primeiro capítulo da Unidade 2 ou 3: exige pelo menos 30 questões na unidade anterior
-        const prevUnit = CURRICULUM.find(u => u.unit === unitNum - 1);
-        const prevDone = prevUnit.chapters.reduce((acc, c) => acc + getChapProgress(c.id).done, 0);
-        return prevDone >= 30;
-      }
+      const prevChap = unitObj.chapters[chapIdx - 1];
+      return getChapProgress(prevChap.id).done >= 10; // Desbloqueia ao concluir metade (10Q) do capítulo anterior da mesma série
     }
+
 
     function showToast(msg, type = "info") {
       const container = document.getElementById("toast-container");
@@ -5885,6 +5899,7 @@
     }
 
     function renderMap() {
+      setTimeout(renderSendStatus, 0);
       updateHUD();
       const unitObj = CURRICULUM.find(u => u.unit === state.currentUnit);
 
@@ -6455,13 +6470,56 @@
     }
 
     // Verifica se alguma unidade acabou de ser concluída e ainda não teve a nota enviada
+    // Versão do registro de envios. Envios marcados por versões antigas do app podem ter
+    // sido recusados pelo formulário (campos mudaram), então são refeitos uma vez.
+    const VERSAO_ENVIO = 2;
+
+    function identidadeCompleta() {
+      return !!(state.studentName && state.studentSchool && state.studentTurma);
+    }
+
     function checkUnitCompletion() {
+      if (state.reportsSentVersion !== VERSAO_ENVIO) {
+        state.reportsSent = {};
+        state.reportsSentVersion = VERSAO_ENVIO;
+        saveState();
+      }
       if (!state.reportsSent) state.reportsSent = {};
+      if (!identidadeCompleta()) return; // espera o aluno se identificar
       CURRICULUM.forEach(u => {
         if (state.reportsSent[u.unit]) return;
         const r = getUnitReport(u.unit);
         if (r.total > 0 && r.done === r.total) sendUnitReport(u.unit, r);
       });
+      renderSendStatus();
+    }
+
+    // Botão manual: o aluno pode reenviar a nota de uma série já concluída
+    function resendMyGrade() {
+      const u = state.studentSerie;
+      if (!u) return;
+      const r = getUnitReport(u);
+      if (r.done < r.total) {
+        showToast(`📌 Faltam ${r.total - r.done} questões da sua série para enviar a nota.`, "info");
+        return;
+      }
+      if (!identidadeCompleta()) { openIdentityModal(); return; }
+      sendUnitReport(u, r);
+    }
+
+    function renderSendStatus() {
+      const el = document.getElementById("send-status");
+      if (!el) return;
+      const u = state.studentSerie;
+      if (!u || !state.studentName) { el.innerHTML = ""; return; }
+      const r = getUnitReport(u);
+      const enviada = state.reportsSent && state.reportsSent[u];
+      if (r.done < r.total) {
+        el.innerHTML = `📝 Faltam <b>${r.total - r.done}</b> questões do ${u}º ano para sua nota ser enviada.`;
+      } else {
+        el.innerHTML = (enviada ? `✅ Nota ${formatNota(r.nota)} enviada em ${enviada}. ` : `⏳ Nota ${formatNota(r.nota)} aguardando envio. `) +
+          `<button onclick="resendMyGrade()" class="font-semibold text-indigo-700 underline underline-offset-2 cursor-pointer">📤 Reenviar minha nota</button>`;
+      }
     }
 
     function sendUnitReport(unitNum, r) {
@@ -6474,7 +6532,7 @@
       const dados = new URLSearchParams();
       dados.append("entry.894909790", state.studentName || "Não informado");                                   // Nome
       dados.append("entry.585230357", state.studentClass || "Não informado");                                 // Turma
-      dados.append("entry.2063848723", `ENEM da História – Unidade ${unitNum} – ${r.unitObj.yearLabel} (${r.unitObj.title})`);  // Unidade concluída
+      dados.append("entry.2063848723", `ENEM da História – ${r.unitObj.yearLabel} (${r.unitObj.title})`);  // Unidade concluída
       dados.append("entry.19687275", formatNota(r.nota));                                                     // Nota final (0 a 10)
       dados.append("entry.1585900381", `${pct}% (${r.correct} de ${r.total} acertos)`);                       // Porcentagem
       dados.append("entry.996754956", dataHora);                                                             // Data/Hora
@@ -6491,7 +6549,8 @@
         if (!state.reportsSent) state.reportsSent = {};
         state.reportsSent[unitNum] = dataHora;
         saveState();
-        showToast(`🎓 Unidade ${unitNum} concluída! Nota ${formatNota(r.nota)} enviada ao(à) professor(a).`, "success");
+        showToast(`🎓 ${unitNum}º ano concluído! Nota ${formatNota(r.nota)} enviada ao(à) professor(a).`, "success");
+        renderSendStatus();
       })
       .catch(() => {
         showToast("⚠️ Sem internet agora. Sua nota será enviada automaticamente quando a conexão voltar.", "warn");
@@ -6514,7 +6573,7 @@
         const rep = getUnitReport(unidadeAtual);
         const faltam = rep.total - rep.done;
         if (faltam > 0) {
-          setTimeout(() => showToast(`📌 Faltam ${faltam} questões para concluir a Unidade ${unidadeAtual} e enviar sua nota ao(à) professor(a).`, "info"), 1200);
+          setTimeout(() => showToast(`📌 Faltam ${faltam} questões para concluir o ${unidadeAtual}º ano e enviar sua nota ao(à) professor(a).`, "info"), 1200);
         }
       }
 
@@ -6620,7 +6679,10 @@
       SoundFX.click();
       if (id === "modal-achievements") renderAchievementsModal();
       if (id === "modal-stats") renderStatsModal();
-      if (id === "modal-teacher") initTeacherModal();
+      if (id === "modal-teacher") {
+        if (!profUnlocked) { openTeacherArea(); return; }
+        initTeacherModal();
+      }
       document.getElementById(id).classList.remove("hidden");
     }
 
@@ -6746,6 +6808,50 @@
       };
       showView("view-quiz");
       renderQuestion();
+    }
+
+
+    // ===== Acesso restrito ao Banco & Prof. =====
+    // A senha não fica no código: só um resumo criptográfico (PBKDF2-SHA256) dela.
+    const PROF_SALT = "enem-das-artes::prof::v1";
+    const PROF_HASH = "0edcb27d01b9202213141265c451b48203d4600ec028544b038d03aaeb618b41";
+    const PROF_ITER = 150000;
+    let profUnlocked = false; // vale só enquanto a aba estiver aberta
+
+    async function hashTeacherPassword(pwd) {
+      if (!(window.crypto && crypto.subtle)) return "";
+      const enc = new TextEncoder();
+      const key = await crypto.subtle.importKey("raw", enc.encode(pwd), "PBKDF2", false, ["deriveBits"]);
+      const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(PROF_SALT), iterations: PROF_ITER }, key, 256);
+      return Array.from(new Uint8Array(bits)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function openTeacherArea() {
+      if (profUnlocked) { openModal("modal-teacher"); return; }
+      const inp = document.getElementById("teacher-password");
+      inp.value = "";
+      document.getElementById("teacher-password-error").classList.add("hidden");
+      openModal("modal-teacher-lock");
+      setTimeout(() => inp.focus(), 50);
+    }
+
+    async function checkTeacherPassword() {
+      const inp = document.getElementById("teacher-password");
+      const h = await hashTeacherPassword(inp.value);
+      if (h && h === PROF_HASH) {
+        profUnlocked = true;
+        closeModal("modal-teacher-lock");
+        openModal("modal-teacher");
+      } else {
+        document.getElementById("teacher-password-error").classList.remove("hidden");
+        inp.select();
+      }
+    }
+
+    function lockTeacherArea() {
+      profUnlocked = false;
+      closeModal("modal-teacher");
+      showToast("🔒 Área do professor bloqueada.", "info");
     }
 
     function initTeacherModal() {
@@ -6886,6 +6992,12 @@
        ============================================================================ */
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
+        let recarregou = false;
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          if (recarregou) return;
+          recarregou = true;
+          location.reload();
+        });
         navigator.serviceWorker.register("sw.js").catch((err) => {
           console.warn("Não foi possível registrar o Service Worker:", err);
         });

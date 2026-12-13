@@ -1,4 +1,4 @@
-const CACHE_NAME = "enem-da-historia-v1";
+const CACHE_NAME = "enem-da-historia-v2";
 const ASSETS = [
   "./",
   "./index.html",
@@ -50,6 +50,23 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   // Nunca intercepta o envio de resultados ao Google Forms: sempre precisa ir direto à rede.
   if (event.request.url.includes("docs.google.com/forms")) return;
+
+  // Página (HTML): busca primeiro na rede, para o aluno sempre ter a versão mais recente;
+  // sem internet, usa a cópia guardada.
+  const isPage = event.request.mode === "navigate" ||
+    (event.request.headers.get("accept") || "").includes("text/html");
+  if (isPage) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          return response;
+        })
+        .catch(() => caches.match(event.request).then((c) => c || caches.match("./index.html")))
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(event.request).then((cached) => {
