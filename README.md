@@ -10,6 +10,8 @@ As fases seguem a distribuição sugerida pelo livro *Do Seu Jeito – História
 
 Acesse: https://gomesreuel.github.io/enem-da-historia/
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25165039.svg)](https://doi.org/10.5281/zenodo.25165039)
+
 ## Instalar no celular, tablet ou computador
 
 O ENEM da História funciona como app (PWA): abre em tela cheia, tem ícone próprio e funciona sem internet depois da primeira visita.
