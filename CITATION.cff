@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "Se usar este aplicativo, cite-o assim."
+title: "ENEM da História: trilha gamificada de questões de História"
+type: software
+authors:
+  - family-names: "Silva"
+    given-names: "Reuel Gomes da"
+    email: "reuel.aulas@gmail.com"
+license: MIT
+url: "https://gomesreuel.github.io/enem-da-historia/"
+repository-code: "https://github.com/gomesreuel/enem-da-historia"
+version: "1.0.0"
+date-released: "2026-12-13"
+keywords:
+  - história
+  - ENEM
+  - gamificação
+  - ensino médio
+  - jogo educativo
